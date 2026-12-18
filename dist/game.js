@@ -61,10 +61,10 @@
     track = null;
     trackId = "";
     $("#file").value = "";
-    $("#song").textContent = "Synth demo";
+    $("#song").textContent = "새벽 정원 · 데모";
     $("#timing").classList.add("hidden");
     $("#demo").classList.add("hidden");
-    $("#status").textContent = "Audio stays on this device.";
+    $("#status").textContent = "음악 파일은 이 기기에서만 재생돼요.";
     refresh();
   }
   $("#choose").onclick = () => $("#file").click();
@@ -74,7 +74,7 @@
     if (!file) return;
     clearTrack();
     $("#choose").disabled = $("#play").disabled = true;
-    $("#status").textContent = "Reading audio…";
+    $("#status").textContent = "음악 읽는 중…";
     try {
       if (file.size > 50 * 1024 * 1024) throw Error();
       track = await context().decodeAudioData(await file.arrayBuffer());
@@ -88,7 +88,7 @@
     } catch {
       clearTrack();
       $("#status").textContent =
-        "Try a playable audio file (2 s to 10 min, up to 50 MB).";
+        "재생 가능한 음악을 선택하세요 (2초~10분, 최대 50MB).";
     } finally {
       $("#choose").disabled = false;
       refresh();
@@ -113,17 +113,17 @@
         offset.valueAsNumber <= track.duration * 1000 - 1000);
     if (track)
       $("#status").textContent = valid
-        ? "Set the tempo and first beat to match your song."
-        : "Use 40–240 BPM and leave at least 1 second after the first beat.";
+        ? "곡에 맞는 BPM과 첫 박자를 입력하세요."
+        : "BPM은 40~240, 첫 박자는 곡이 끝나기 1초 전까지 입력하세요.";
     $("#play").disabled = !valid || $("#choose").disabled;
     key = JSON.stringify([
-      "pulse-v1",
+      "pulse-v2",
       difficulty,
       trackId,
       ...(track ? [bpm.valueAsNumber, offset.valueAsNumber] : []),
     ]);
     $("#best").textContent =
-      "Personal best  ·  " + (best().toLocaleString() || "0");
+      "최고 기록  ·  " + (best().toLocaleString() || "0");
   }
   $("#timing").oninput = refresh;
   function stopMusic() {
@@ -171,6 +171,158 @@
     generateMap();
     updateHud();
   }
+  // Keep the complete beat grid for music, even during sustained gestures.
+  let beats = [];
+  function patterns(grid) {
+    const notes = [];
+    for (let i = 0; i < grid.length; i++) {
+      const o = grid[i],
+        phase = i % 24;
+      o.number = notes.length + 1;
+      notes.push(o);
+      const spin = phase === 16;
+      if (!spin && phase !== 4 && phase !== 10) continue;
+      let end = i + 1;
+      while (grid[end] && grid[end].time - o.time < (spin ? 1650 : 720)) end++;
+      if (!grid[end] || grid[end].time - o.time > (spin ? 3000 : 1750))
+        continue;
+      o.end = grid[end].time;
+      o.kind = spin ? "spin" : "slide";
+      o.last = o.time;
+      o.coverage = 0;
+      o.angle = null;
+      if (spin) {
+        o.u = o.v = 0.5;
+      }
+      i = end;
+    }
+    return notes;
+  }
+  function position(o, t) {
+    const f = Math.max(0, Math.min(1, (t - o.time) / (o.end - o.time)));
+    const reach = Math.min(300, W * 0.33);
+    const rise = Math.min(110, Math.max(0, (H - 280) * 0.35));
+    return {
+      x: o.x + (o.u < 0.5 ? 1 : -1) * reach * f,
+      y: o.y + (o.v < 0.5 ? 1 : -1) * rise * 4 * f * (1 - f),
+    };
+  }
+  function advance(o, t, s) {
+    if (o.hit || t < o.time) return;
+    if (!o.kind || (o.kind === "slide" && !o.head)) {
+      if (t > o.time + s.window[2]) miss(o);
+      return;
+    }
+    const elapsed = Math.min(o.end, t) - o.last;
+    const duration = o.end - o.time;
+    const dx = cursor.x - o.x,
+      dy = cursor.y - o.y;
+    if (o.kind === "slide") {
+      const p = position(o, t);
+      if (
+        cursor.down &&
+        Math.hypot(cursor.x - p.x, cursor.y - p.y) < s.radius * 1.5
+      )
+        o.coverage += Math.min(100, elapsed) / duration;
+    } else if (cursor.down && Math.hypot(dx, dy) > 30) {
+      const a = Math.atan2(dy, dx);
+      if (o.angle !== null) {
+        const delta = a - o.angle;
+        o.coverage +=
+          Math.min(
+            Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))),
+            elapsed * 0.022,
+          ) /
+          ((TAU * duration) / 1000);
+      }
+      o.angle = a;
+    } else o.angle = null;
+    o.last = Math.min(o.end, t);
+    if (t < o.end) return;
+    const score =
+      o.coverage >= 0.8
+        ? 300
+        : o.coverage >= 0.55
+          ? 100
+          : o.coverage >= 0.3
+            ? 50
+            : 0;
+    if (!score) {
+      miss(o);
+      return;
+    }
+    const result = Math.min(o.head || 300, score);
+    judge(o, result);
+    hitSound(result);
+  }
+  function gesture(o, t, r, a, approach) {
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.lineCap = "round";
+    if (o.kind === "slide") {
+      ctx.beginPath();
+      for (let i = 0; i <= 32; i++) {
+        const p = position(o, o.time + ((o.end - o.time) * i) / 32);
+        ctx.lineTo(p.x, p.y);
+      }
+      for (const [width, color] of [
+        [r * 1.55, "#77eadc"],
+        [r * 1.42, "#163346"],
+        [3, "#87e8ec"],
+      ]) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      }
+      const p = position(o, t);
+      drawCircle(
+        { ...p, number: o.head ? "➜" : o.number },
+        r,
+        o.head ? 1 : approach,
+        a,
+      );
+    } else {
+      const radius = Math.min(125, W * 0.28, H * 0.23);
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, radius, 0, TAU);
+      ctx.fillStyle = "#152339ef";
+      ctx.fill();
+      ctx.lineWidth = 12;
+      ctx.strokeStyle = "#514267";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(
+        o.x,
+        o.y,
+        radius,
+        -TAU / 4,
+        -TAU / 4 + TAU * Math.min(1, o.coverage),
+      );
+      ctx.strokeStyle = "#7affda";
+      ctx.stroke();
+      const angle = ((t - o.time) * TAU) / 1000;
+      ctx.beginPath();
+      ctx.arc(
+        o.x + radius * Math.cos(angle),
+        o.y + radius * Math.sin(angle),
+        10,
+        0,
+        TAU,
+      );
+      ctx.fillStyle = "#ff78b7";
+      ctx.fill();
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 18px sans-serif";
+      ctx.fillText("↻  돌리기", o.x, o.y - 6);
+      ctx.fillText(
+        Math.min(100, Math.floor(o.coverage * 100)) + "%",
+        o.x,
+        o.y + 22,
+      );
+    }
+    ctx.restore();
+  }
   function generateMap() {
     const s = settings[difficulty],
       count = difficulty === "insane" ? 62 : difficulty === "hard" ? 52 : 44;
@@ -186,8 +338,7 @@
       const ms = offset + pos * beat;
       if (track ? ms > track.duration * 1000 - 100 : i >= count) break;
       if (track && difficulty === "normal" && i % 2) continue;
-      const time =
-        1700 + (track ? ms : i * s.interval + (i % 8 === 7 ? 220 : 0));
+      const time = 1700 + (track ? ms : i * s.interval);
       objects.push({
         u: rnd(),
         v: rnd(),
@@ -197,10 +348,12 @@
         result: null,
       });
     }
+    beats = objects;
+    objects = patterns(beats);
     layout();
     $("#progress").max = track
       ? 1700 + track.duration * 1000
-      : objects.at(-1).time;
+      : beats.at(-1).time;
   }
   function start() {
     stopMusic();
@@ -208,6 +361,8 @@
     output = audio.createGain();
     output.connect(audio.destination);
     reset();
+    held.clear();
+    cursor.down = false;
     state = "playing";
     ui.menu.classList.add("hidden");
     ui.results.classList.add("hidden");
@@ -229,18 +384,28 @@
       output.source = source;
       return;
     }
-    const s = settings[difficulty];
-    objects.forEach((o, i) => {
-      const t = (startTime + o.time) / 1000;
+
+    function tone(t, hz, level, length, type = "sine") {
       const osc = audio.createOscillator(),
-        gain = audio.createGain();
-      osc.type = i % 4 === 0 ? "triangle" : "sine";
-      osc.frequency.setValueAtTime(i % 4 === 0 ? 110 : 220 + (i % 5) * 22, t);
-      gain.gain.setValueAtTime(i % 4 === 0 ? 0.11 : 0.04, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-      osc.connect(gain).connect(output);
+        amp = audio.createGain();
+      osc.type = type;
+      osc.frequency.value = hz;
+      amp.gain.setValueAtTime(0.0001, t);
+      amp.gain.exponentialRampToValueAtTime(level, t + 0.008);
+      amp.gain.exponentialRampToValueAtTime(0.0001, t + length);
+      osc.connect(amp).connect(output);
       osc.start(t);
-      osc.stop(t + 0.13);
+      osc.stop(t + length);
+    }
+    const step = settings[difficulty].interval / 1000;
+    beats.forEach((o, i) => {
+      const t = (startTime + o.time) / 1000,
+        root = [45, 41, 48, 43][Math.floor(i / 4) % 4];
+      const pitch = (n) => 440 * 2 ** ((n - 69) / 12);
+      tone(t, 65, 0.17, 0.24);
+      tone(t, pitch(root), 0.12, step, "triangle");
+      tone(t, pitch(root + [12, 19, 24, 19][i % 4]), 0.09, step * 0.95);
+      tone(t + step / 2, pitch(root + 24), 0.045, step * 0.48, "triangle");
     });
   }
   function hitSound(result) {
@@ -265,7 +430,7 @@
     let best = null,
       dist = Infinity;
     for (const o of objects) {
-      if (o.hit) continue;
+      if (o.hit || o.head || o.kind === "spin") continue;
       const dt = Math.abs(t - o.time),
         d = Math.hypot(cursor.x - o.x, cursor.y - o.y);
       if (dt <= s.window[2] && d <= s.radius * 1.2 && d < dist) {
@@ -276,7 +441,8 @@
     if (!best) return;
     const delta = Math.abs(t - best.time);
     let result = delta <= s.window[0] ? 300 : delta <= s.window[1] ? 100 : 50;
-    judge(best, result);
+    if (best.kind === "slide") best.head = result;
+    else judge(best, result);
     hitSound(result);
   }
   function judge(o, result) {
@@ -325,10 +491,11 @@
     for (const o of objects) {
       if (o.hit) continue;
       const until = o.time - t;
-      if (until > s.preempt || until < -s.window[2]) continue;
+      if (until > s.preempt || t > (o.end ?? o.time + s.window[2])) continue;
       const alpha = Math.min(1, (s.preempt - until) / 260);
       const approach = 1 + (Math.max(0, until) / s.preempt) * 2.6;
-      drawCircle(o, s.radius, approach, alpha);
+      if (o.kind) gesture(o, t, s.radius, alpha, approach);
+      else drawCircle(o, s.radius, approach, alpha);
     }
     const n = performance.now();
     effects = effects.filter((e) => n - e.born < 650);
@@ -406,7 +573,7 @@
         const t = now(),
           s = settings[difficulty];
         objects.forEach((o) => {
-          if (!o.hit && t > o.time + s.window[2]) miss(o);
+          advance(o, t, s);
         });
         $("#progress").value = Math.max(0, t);
         if (
@@ -430,7 +597,7 @@
     if (cleared && stats.score > best()) {
       try {
         localStorage.setItem(key, String(stats.score));
-        $("#record").textContent = "New personal best!";
+        $("#record").textContent = "최고 기록 달성!";
       } catch {
         $("#record").textContent = "Storage unavailable";
       }
@@ -487,6 +654,18 @@
     ui.menu.classList.remove("hidden");
     draw();
   }
+  const held = new Set();
+  function hold(id, down) {
+    if (down) held.add(id);
+    else held.delete(id);
+    cursor.down = held.size > 0;
+  }
+  addEventListener("blur", () => {
+    held.clear();
+    cursor.down = false;
+    pause();
+  });
+  addEventListener("pointercancel", (e) => hold(e.pointerId, false));
   function point(e) {
     const p = e.touches?.[0] || e;
     cursor.x = p.clientX;
@@ -495,13 +674,13 @@
   addEventListener("pointermove", point);
   canvas.addEventListener("pointerdown", (e) => {
     point(e);
-    cursor.down = true;
+    hold(e.pointerId, true);
     attempt();
   });
-  addEventListener("pointerup", () => (cursor.down = false));
+  addEventListener("pointerup", (e) => hold(e.pointerId, false));
   addEventListener("keydown", (e) => {
     if ((e.code === "KeyZ" || e.code === "KeyX") && !e.repeat) {
-      cursor.down = true;
+      hold(e.code, true);
       attempt();
     }
     if (e.key === "Escape") {
@@ -509,7 +688,7 @@
     }
   });
   addEventListener("keyup", (e) => {
-    if (e.code === "KeyZ" || e.code === "KeyX") cursor.down = false;
+    if (e.code === "KeyZ" || e.code === "KeyX") hold(e.code, false);
   });
   document.querySelectorAll(".diff").forEach(
     (b) =>
