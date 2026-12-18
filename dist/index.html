@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -31,9 +31,9 @@
         <h1>Pulse Garden</h1>
         <p class="subtitle">RHYTHM / LOCAL SESSION</p>
         <div class="track">
-          <div id="song">Synth demo</div>
-          <button id="choose">Choose audio</button>
-          <button id="demo" class="hidden">Use demo</button>
+          <div id="song">새벽 정원 · 데모</div>
+          <button id="choose">내 음악 선택</button>
+          <button id="demo" class="hidden">데모로 돌아가기</button>
           <input id="file" type="file" accept="audio/*" hidden />
           <div id="timing" class="hidden">
             <label
@@ -46,14 +46,12 @@
                 step="any"
             /></label>
             <label
-              >First beat (ms)<input
-                type="number"
-                id="offset"
-                value="0"
-                min="0"
+              >첫 박자 (ms)<input type="number" id="offset" value="0" min="0"
             /></label>
           </div>
-          <small id="status" role="status">Audio stays on this device.</small>
+          <small id="status" role="status"
+            >음악 파일은 이 기기에서만 재생돼요.</small
+          >
         </div>
         <div class="difficulty" aria-label="Difficulty">
           <button class="diff active" data-diff="normal">Normal</button>
@@ -61,9 +59,10 @@
           <button class="diff" data-diff="insane">Insane</button>
         </div>
         <p id="best"></p>
-        <button id="play" class="primary">Play</button>
+        <button id="play" class="primary">시작하기</button>
         <p class="controls">
-          Move with your mouse or finger · Hit with Z / X / click / tap
+          원은 타이밍에 맞춰 Z / X 또는 클릭·터치<br />길은 누른 채 따라가고,
+          ↻는 누른 채 돌리세요.
         </p>
         <details>
           <summary>Project notice</summary>
@@ -86,10 +85,10 @@
       </section>
 
       <section id="pauseMenu" class="panel hidden">
-        <h2>Paused</h2>
-        <button id="resume" class="primary">Continue</button>
-        <button id="retry">Retry</button>
-        <button class="quit">Back to menu</button>
+        <h2>일시정지</h2>
+        <button id="resume" class="primary">계속하기</button>
+        <button id="retry">다시 시작</button>
+        <button class="quit">메뉴로</button>
       </section>
 
       <section id="results" class="panel hidden">
@@ -104,8 +103,8 @@
           <span><b class="j50">50</b><i id="count50">0</i></span>
           <span><b class="jmiss">MISS</b><i id="countMiss">0</i></span>
         </div>
-        <button id="again" class="primary">Play again</button>
-        <button class="quit">Back to menu</button>
+        <button id="again" class="primary">다시 플레이</button>
+        <button class="quit">메뉴로</button>
       </section>
     </main>
     <script src="game.js"></script>
