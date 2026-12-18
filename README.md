@@ -14,6 +14,10 @@ Choose audio to load a browser-supported recording (2 seconds to 10 minutes, up 
 
 Press Escape to pause or resume. Completed runs save a personal best per file, timing and difficulty in browser storage when available. Use demo to return to synthesized tracks.
 
+## Playing Pulse Garden
+
+Click, tap or press Z/X over a circle on the beat. For a mint path, hold the input and follow the moving marker. On a rotation cue, hold and trace circles around the centre in either direction. The gauge fills at one turn per second. Sustained gestures replace groups of beats, with a single judgement at the end. Very short tracks may only have circles.
+
 ## Included
 
 - Mouse, keyboard (`Z` / `X`), and touch input
@@ -25,7 +29,7 @@ Press Escape to pause or resume. Completed runs save a personal best per file, t
 
 ## Project status
 
-This first browser-playable release is an independent web implementation. It is not a binary conversion of osu!lazer; osu!framework's desktop rendering, audio, input, storage, and networking layers do not run unchanged in a browser.
+This browser release is an independent web implementation. It is not a binary conversion of osu!lazer; osu!framework's desktop rendering, audio, input, storage, and networking layers do not run unchanged in a browser.
 
 ## Legal notice
 
