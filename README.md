@@ -1,4 +1,4 @@
-# Web osu! clone
+# Pulse Garden
 
 [Play the latest browser build](https://siroko-0516.github.io/web-osu-clone/)
 
@@ -7,6 +7,12 @@ An unofficial, open-source browser rhythm game experiment inspired by circle-cli
 ## Play locally
 
 Serve the `dist` directory with any static web server, or open `dist/index.html` in a modern browser.
+
+## Local audio
+
+Choose audio to load a browser-supported recording (2 seconds to 10 minutes, up to 50 MB). The file stays in memory on your device. Enter the song's steady BPM (40–240) and first beat in milliseconds from the start. Normal places one target every two beats, Hard every beat and Insane every half beat. There is a 1.7 second lead-in. Tempo changes and automatic beat detection are unsupported.
+
+Press Escape to pause or resume. Completed runs save a personal best per file, timing and difficulty in browser storage when available. Use demo to return to synthesized tracks.
 
 ## Included
 
