@@ -57,7 +57,18 @@
     audio ||= new (window.AudioContext || window.webkitAudioContext)();
     return audio;
   }
+  let collection = [],
+    chart = null,
+    fileId = "",
+    estimate = "";
+  const selector = $("#maps");
   function clearTrack() {
+    collection = [];
+    chart = null;
+    estimate = "";
+    selector.replaceChildren();
+    selector.classList.add("hidden");
+    $(".difficulty").classList.remove("hidden");
     track = null;
     trackId = "";
     $("#file").value = "";
@@ -69,29 +80,79 @@
   }
   $("#choose").onclick = () => $("#file").click();
   $("#demo").onclick = clearTrack;
+
+  function busy(value) {
+    $("#choose").disabled = selector.disabled = $("#demo").disabled = value;
+    refresh();
+    if (value) $("#status").textContent = "음악과 노트 분석 중…";
+  }
+  async function decode(buffer) {
+    const song = await context().decodeAudioData(buffer);
+    if (song.duration < 2 || song.duration > 600) throw Error();
+    return song;
+  }
+  async function selectMap() {
+    const map = collection[selector.selectedIndex];
+    busy(true);
+    try {
+      const audioBuffer = await decode(await map.readAudio(50 * 1024 * 1024));
+      const notes = map.parse(audioBuffer.duration * 1000);
+      track = audioBuffer;
+      chart = notes;
+      trackId = fileId + map.name;
+      $("#song").textContent = map.title;
+      $(".difficulty").classList.add("hidden");
+      selector.classList.remove("hidden");
+      $("#demo").classList.remove("hidden");
+    } finally {
+      busy(false);
+    }
+  }
+  selector.onchange = async () => {
+    try {
+      await selectMap();
+    } catch {
+      clearTrack();
+      $("#status").textContent = "이 난이도의 음악이나 노트를 읽지 못했어요.";
+    }
+  };
   $("#file").onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     clearTrack();
-    $("#choose").disabled = $("#play").disabled = true;
-    $("#status").textContent = "음악 읽는 중…";
+    busy(true);
+    const pack = /\.osz$/i.test(file.name);
     try {
       if (file.size > 50 * 1024 * 1024) throw Error();
-      track = await context().decodeAudioData(await file.arrayBuffer());
-      if (track.duration < 2 || track.duration > 600) throw Error();
-      trackId = JSON.stringify([file.name, file.size, file.lastModified]);
-      $("#song").textContent = file.name;
-      $("#timing").classList.remove("hidden");
-      $("#demo").classList.remove("hidden");
-      $("#offset").value = 0;
-      refresh();
+      fileId = JSON.stringify([file.name, file.size, file.lastModified]);
+      if (pack) {
+        collection = await MusicImport.maps(await file.arrayBuffer());
+        collection.forEach((m) => selector.add(new Option(m.label, m.name)));
+        await selectMap();
+      } else {
+        track = await decode(await file.arrayBuffer());
+        trackId = fileId;
+        $("#song").textContent = file.name;
+        $("#timing").classList.remove("hidden");
+        $("#demo").classList.remove("hidden");
+        const guess = MusicImport.tempo(track);
+        $("#bpm").value = guess?.bpm ?? 120;
+        $("#offset").value = guess?.offset ?? 0;
+        estimate = guess
+          ? "자동 추정 · " +
+            guess.bpm +
+            " BPM · " +
+            guess.offset +
+            " ms. 필요하면 수정하세요."
+          : "박자를 찾지 못했어요. BPM과 첫 박자를 입력하세요.";
+      }
     } catch {
       clearTrack();
-      $("#status").textContent =
-        "재생 가능한 음악을 선택하세요 (2초~10분, 최대 50MB).";
+      $("#status").textContent = pack
+        ? "음악이 포함된 스탠더드 .osz를 선택하세요 (최대 50MB, 2초~10분)."
+        : "재생 가능한 음악을 선택하세요 (2초~10분, 최대 50MB).";
     } finally {
-      $("#choose").disabled = false;
-      refresh();
+      busy(false);
     }
   };
   function best() {
@@ -105,22 +166,26 @@
     const bpm = $("#bpm"),
       offset = $("#offset");
     const valid =
+      !!chart ||
       !track ||
       (bpm.valueAsNumber >= 40 &&
         bpm.validity.valid &&
         offset.valueAsNumber >= 0 &&
         offset.validity.valid &&
         offset.valueAsNumber <= track.duration * 1000 - 1000);
-    if (track)
+    if (chart)
+      $("#status").textContent =
+        "스탠더드 · 노트 " + chart.length + "개 · 맵 타이밍 적용";
+    else if (track)
       $("#status").textContent = valid
-        ? "곡에 맞는 BPM과 첫 박자를 입력하세요."
+        ? estimate
         : "BPM은 40~240, 첫 박자는 곡이 끝나기 1초 전까지 입력하세요.";
     $("#play").disabled = !valid || $("#choose").disabled;
     key = JSON.stringify([
       "pulse-v2",
-      difficulty,
+      chart ? "map" : difficulty,
       trackId,
-      ...(track ? [bpm.valueAsNumber, offset.valueAsNumber] : []),
+      ...(track && !chart ? [bpm.valueAsNumber, offset.valueAsNumber] : []),
     ]);
     $("#best").textContent =
       "최고 기록  ·  " + (best().toLocaleString() || "0");
@@ -133,9 +198,20 @@
       output = null;
     }
   }
+  function project(u, v) {
+    const scale = Math.max(0.01, Math.min((W - 108) / 512, (H - 202) / 384));
+    return {
+      x: W / 2 + (u - 0.5) * 512 * scale,
+      y: H / 2 + 22 + (v - 0.5) * 384 * scale,
+    };
+  }
   function layout() {
     for (const o of objects) {
-      const margin = settings[difficulty].radius + 10;
+      if (chart) {
+        Object.assign(o, project(o.u, o.v));
+        continue;
+      }
+      const margin = settings[chart ? "hard" : difficulty].radius + 10;
       o.x = W / 2 + (o.u - 0.5) * Math.max(0, W - 2 * margin);
       o.y = H / 2 + 22 + (o.v - 0.5) * Math.max(0, H - 154 - 2 * margin);
     }
@@ -200,6 +276,17 @@
   }
   function position(o, t) {
     const f = Math.max(0, Math.min(1, (t - o.time) / (o.end - o.time)));
+    if (o.path) {
+      const cycle = (f * o.repeats) % 2,
+        idx = (cycle <= 1 ? cycle : 2 - cycle) * 32;
+      const i = Math.min(31, Math.floor(idx)),
+        a = o.path[i],
+        b = o.path[i + 1];
+      return project(
+        a[0] + (b[0] - a[0]) * (idx - i),
+        a[1] + (b[1] - a[1]) * (idx - i),
+      );
+    }
     const reach = Math.min(300, W * 0.33);
     const rise = Math.min(110, Math.max(0, (H - 280) * 0.35));
     return {
@@ -262,7 +349,10 @@
     if (o.kind === "slide") {
       ctx.beginPath();
       for (let i = 0; i <= 32; i++) {
-        const p = position(o, o.time + ((o.end - o.time) * i) / 32);
+        const p = position(
+          o,
+          o.time + ((o.end - o.time) * i) / (32 * (o.repeats || 1)),
+        );
         ctx.lineTo(p.x, p.y);
       }
       for (const [width, color] of [
@@ -276,7 +366,7 @@
       }
       const p = position(o, t);
       drawCircle(
-        { ...p, number: o.head ? "➜" : o.number },
+        { ...p, number: o.head ? "◆" : o.number },
         r,
         o.head ? 1 : approach,
         a,
@@ -324,7 +414,16 @@
     ctx.restore();
   }
   function generateMap() {
-    const s = settings[difficulty],
+    if (chart) {
+      objects = chart.map((note) => ({ ...note }));
+      layout();
+      $("#progress").max = objects.reduce(
+        (end, o) => Math.max(end, o.end || o.time),
+        1700 + track.duration * 1000,
+      );
+      return;
+    }
+    const s = settings[chart ? "hard" : difficulty],
       count = difficulty === "insane" ? 62 : difficulty === "hard" ? 52 : 44;
     objects = [];
     let seed = 1871;
@@ -397,7 +496,7 @@
       osc.start(t);
       osc.stop(t + length);
     }
-    const step = settings[difficulty].interval / 1000;
+    const step = settings[chart ? "hard" : difficulty].interval / 1000;
     beats.forEach((o, i) => {
       const t = (startTime + o.time) / 1000,
         root = [45, 41, 48, 43][Math.floor(i / 4) % 4];
@@ -426,7 +525,7 @@
   function attempt() {
     if (state !== "playing") return;
     const t = now(),
-      s = settings[difficulty];
+      s = settings[chart ? "hard" : difficulty];
     let best = null,
       dist = Infinity;
     for (const o of objects) {
@@ -487,7 +586,7 @@
       return;
     }
     const t = now(),
-      s = settings[difficulty];
+      s = settings[chart ? "hard" : difficulty];
     for (const o of objects) {
       if (o.hit) continue;
       const until = o.time - t;
@@ -571,7 +670,7 @@
     const frame = () => {
       if (state === "playing") {
         const t = now(),
-          s = settings[difficulty];
+          s = settings[chart ? "hard" : difficulty];
         objects.forEach((o) => {
           advance(o, t, s);
         });
