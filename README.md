@@ -10,9 +10,15 @@ Serve the `dist` directory with any static web server, or open `dist/index.html`
 
 ## Local audio
 
-Choose audio to load a browser-supported recording (2 seconds to 10 minutes, up to 50 MB). The file stays in memory on your device. Enter the song's steady BPM (40–240) and first beat in milliseconds from the start. Normal places one target every two beats, Hard every beat and Insane every half beat. There is a 1.7 second lead-in. Tempo changes and automatic beat detection are unsupported.
+Choose audio to load a browser-supported recording (2 seconds to 10 minutes, up to 50 MB). The file stays in memory on your device. Enter the song's steady BPM (40–240) and first beat in milliseconds from the start. Normal places one target every two beats, Hard every beat and Insane every half beat. There is a 1.7 second lead-in. The game estimates a fixed 60–200 BPM and beat phase from the first 90 seconds. Adjust the values for sync, particularly for songs with tempo changes or weak beats.
 
 Press Escape to pause or resume. Completed runs save a personal best per file, timing and difficulty in browser storage when available. Use demo to return to synthesized tracks.
+
+## Importing a map
+
+Select a local .osz (up to 50 MB) with standard-mode charts and playable audio. Choose a difficulty from the list. The browser reads ZIP entries locally using DecompressionStream, with support for stored and deflated files. Up to 64 charts and 8 MB total chart text are supported. Audio must be 2 seconds to 10 minutes long.
+
+Map timing, positions, inherited slider speeds, repeats and spinner durations are used. Slider paths approximate curves with straight segments between control points. Pulse Garden uses its own scoring, fixed Hard timing windows and hit radius. Other modes, skins, storyboards and custom samples are not imported.
 
 ## Playing Pulse Garden
 
